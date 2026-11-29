@@ -337,10 +337,10 @@ const SEED = () => ({
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 function lsDel(k){ try { localStorage.removeItem(k); } catch(e){} }
-const CFG_KEY = 'xiaorizi-cfg', CACHE_KEY = 'xiaorizi-cache', LS_KEY = 'xiaorizi-demo-v1';
+const CFG_KEY = 'mylife-cfg', CACHE_KEY = 'mylife-cache', LS_KEY = 'mylife-demo-v1';
 let cfg = null; try { cfg = JSON.parse(lsGet(CFG_KEY)); } catch(e) {}
 const ON_GITHUB = /\.github\.io$/.test(location.hostname);
-let mode = (cfg && cfg.url && cfg.key) ? 'cloud' : (ON_GITHUB && lsGet('xiaorizi-mode') !== 'local' ? 'setup' : 'local');
+let mode = (cfg && cfg.url && cfg.key) ? 'cloud' : (ON_GITHUB && lsGet('mylife-mode') !== 'local' ? 'setup' : 'local');
 let S = null, version = 0, syncState = mode === 'cloud' ? 'saving' : 'local', saveTimer = null, dirty = false, saving = false;
 
 async function api(action, extra = {}, c = cfg){
@@ -432,7 +432,7 @@ const TABS = [
   {id:'shared', name:'與蓉共舞', icon:'duo',    color:'--c-shared'},
   {id:'lazy',   name:'懶惰成性', icon:'list',   color:'--c-lazy'}
 ];
-let tab = lsGet('xiaorizi-tab') || 'home';
+let tab = lsGet('mylife-tab') || 'home';
 if (!TABS.some(t => t.id === tab)) tab = 'home';
 let lazySeg = 'task';
 const openMemos = new Set();
@@ -790,7 +790,7 @@ function confetti(x, y){
 }
 
 const ACT = {
-  tab: el => { tab = el.dataset.tab; lsSet('xiaorizi-tab', tab); render(true); window.scrollTo({top:0, behavior:'smooth'}); },
+  tab: el => { tab = el.dataset.tab; lsSet('mylife-tab', tab); render(true); window.scrollTo({top:0, behavior:'smooth'}); },
   'close-sheet': () => closeSheet(),
   settings: () => settingsSheet(),
 
@@ -860,12 +860,12 @@ const ACT = {
     el.disabled = true; el.textContent = '連接中…';
     try {
       await api('load', {}, {url, key});
-      cfg = {url, key}; lsSet(CFG_KEY, JSON.stringify(cfg)); lsDel('xiaorizi-mode');
+      cfg = {url, key}; lsSet(CFG_KEY, JSON.stringify(cfg)); lsDel('mylife-mode');
       mode = 'cloud'; syncState = 'saving'; S = null; toast('連接成功'); boot();
     } catch(e) { toast(e.message); el.disabled = false; el.textContent = '連接'; }
   },
-  'try-demo': () => { lsSet('xiaorizi-mode', 'local'); mode = 'local'; syncState = 'local'; boot(); },
-  'go-setup': () => { lsDel('xiaorizi-mode'); mode = 'setup'; closeSheet(); renderSetup(); },
+  'try-demo': () => { lsSet('mylife-mode', 'local'); mode = 'local'; syncState = 'local'; boot(); },
+  'go-setup': () => { lsDel('mylife-mode'); mode = 'setup'; closeSheet(); renderSetup(); },
   disconnect: () => { lsDel(CFG_KEY); lsDel(CACHE_KEY); cfg = null; mode = 'setup'; S = null; closeSheet(); renderSetup(); },
   'reset-demo': () => { S = SEED(); closeSheet(); commit(); toast('已恢復範例資料'); }
 };

@@ -1,5 +1,5 @@
 // 離線快取：有網路時拿最新版，沒網路時用上次存的畫面（資料一律走雲端，不快取）
-const CACHE = 'xiaorizi-v1';
+const CACHE = 'mylife-v1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
