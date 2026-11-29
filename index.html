@@ -46,7 +46,8 @@
 html{padding-top:env(safe-area-inset-top,0px)}
 /* 狀態列底下那一條：淺色模式塗分頁色（白字看得清楚），深色模式跟背景同色 */
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--topband);z-index:30;transition:background .3s}
-body{margin:0}
+/* 頁面內容很短時（例如懶惰成性），iPhone 全螢幕模式會把底部任務欄往上推；讓頁面至少一個螢幕高就不會 */
+body{margin:0;min-height:100vh;min-height:100lvh}
 html,body{background:var(--bg);color:var(--ink)}
 body{font-family:var(--f-body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
