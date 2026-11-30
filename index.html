@@ -153,6 +153,11 @@ textarea.inp{min-height:110px;resize:vertical}
 .seg input:checked+label,.seg button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .seg input#sh-out:checked+label,.seg input#ac-out:checked+label{color:var(--out)}
 .seg input#sh-in:checked+label,.seg input#ac-in:checked+label{color:var(--in)}
+.seg input#sh-card:checked+label{color:var(--c-loan)}
+.seg input#sh-cash:checked+label{color:var(--c-lazy)}
+.pay-tag{display:inline-block;font-size:10px;font-weight:900;padding:1px 6px;border-radius:6px;margin-right:6px;vertical-align:1px}
+.pay-tag.card{background:color-mix(in srgb,var(--c-loan) 16%,transparent);color:var(--c-loan)}
+.pay-tag.cash{background:color-mix(in srgb,var(--c-lazy) 16%,transparent);color:var(--c-lazy)}
 .seg input:focus-visible+label{outline:3px solid color-mix(in srgb,var(--tab) 60%,transparent)}
 .btn{width:100%;border:0;border-radius:16px;padding:13px;font-weight:900;font-size:16px;color:#fff;background:var(--tab);
   box-shadow:0 4px 0 color-mix(in srgb,var(--tab) 70%,#000);transition:transform .08s,box-shadow .08s;letter-spacing:.05em}
@@ -435,7 +440,7 @@ const TABS = [
 ];
 let tab = lsGet('mylife-tab') || 'home';
 if (!TABS.some(t => t.id === tab)) tab = 'home';
-let lazySeg = 'task';
+let lazySeg = 'task', lastPay = 'cash';
 const openMemos = new Set();
 
 function renderAll(){
@@ -634,13 +639,16 @@ const VIEWS = {
     const L = ledger(), bal = L.length ? L[L.length - 1].bal : 0;
     const ym = todayStr().slice(0, 7);
     const monthOut = L.filter(x => x.type === 'out' && x.date.startsWith(ym)).reduce((t, x) => t + x.amt, 0);
+    const monthCard = L.filter(x => x.type === 'out' && x.pay === 'card' && x.date.startsWith(ym)).reduce((t, x) => t + x.amt, 0);
     return {
       title: esc(S.shared.name), sub: '兩個人的共同帳戶',
       html: `
-      <div class="hero-bal"><div class="lbl">共同帳戶目前餘額</div><div class="big num">${money(bal)}</div><div class="foot">這個月已支出 ${money(monthOut)}</div></div>
+      <div class="hero-bal"><div class="lbl">共同帳戶目前餘額</div><div class="big num">${money(bal)}</div><div class="foot">這個月已支出 ${money(monthOut)}${monthCard ? `，其中信用卡 ${money(monthCard)}` : ''}</div></div>
       <section class="sec"><div class="card">
         <div class="field"><span class="flabel">存入 / 支出</span>
           <div class="seg"><input type="radio" name="sh-type" id="sh-out" value="out" checked><label for="sh-out">支出</label><input type="radio" name="sh-type" id="sh-in" value="in"><label for="sh-in">存入</label></div></div>
+        <div class="field" id="sh-pay"><span class="flabel">付款方式</span>
+          <div class="seg"><input type="radio" name="sh-pay" id="sh-cash" value="cash" ${lastPay === 'cash' ? 'checked' : ''}><label for="sh-cash">現金</label><input type="radio" name="sh-pay" id="sh-card" value="card" ${lastPay === 'card' ? 'checked' : ''}><label for="sh-card">信用卡</label></div></div>
         <div class="two"><div class="field"><label for="sh-amt">金額</label><input class="inp num" id="sh-amt" type="number" inputmode="numeric" placeholder="例如 150"></div>
           <div class="field"><label for="sh-date">日期</label><input class="inp" id="sh-date" type="date" value="${todayStr()}"></div></div>
         <div class="field"><label for="sh-note">備註</label><input class="inp" id="sh-note" placeholder="例如 滷肉飯、加油"></div>
@@ -649,7 +657,7 @@ const VIEWS = {
       <section class="sec"><div class="sec-h"><h2>收支明細</h2><span class="meta">${L.length} 筆</span></div>
         <div class="card flush">${L.length ? [...L].reverse().map(x => `<div class="tx">
           <span class="tx-tag ${x.type}">${x.type === 'in' ? '存入' : '支出'}</span>
-          <div class="main"><div class="amt num ${x.type === 'in' ? 'pos' : ''}">${money(x.amt)}</div><div class="s">${md(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
+          <div class="main"><div class="amt num ${x.type === 'in' ? 'pos' : ''}">${money(x.amt)}</div><div class="s">${x.pay ? `<span class="pay-tag ${x.pay}">${x.pay === 'card' ? '信用卡' : '現金'}</span>` : ''}${md(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
           <div class="bal num ${x.bal < 0 ? 'neg' : ''}">${money(x.bal)}<small>餘額</small></div>
           ${trashBtn('tx-del', x.id)}</div>`).join('') : '<div class="empty">還沒有紀錄</div>'}</div>
       </section>`
@@ -835,7 +843,9 @@ const ACT = {
 
   'shared-save': () => {
     const amt = numVal('sh-amt'); if (!need(amt > 0, '請輸入金額')) return;
-    S.shared.tx.push({id:uid(), date: val('sh-date') || todayStr(), type: radio('sh-type'), amt, note: val('sh-note')});
+    const type = radio('sh-type'), tx = {id:uid(), date: val('sh-date') || todayStr(), type, amt, note: val('sh-note')};
+    if (type === 'out') { const el = document.querySelector('input[name="sh-pay"]:checked'); tx.pay = lastPay = el ? el.value : 'cash'; }
+    S.shared.tx.push(tx);
     commit(); toast('記好了');
   },
   'tx-del': el => { S.shared.tx = S.shared.tx.filter(x => x.id !== el.dataset.id); commit(); toast('已刪除'); },
@@ -879,6 +889,10 @@ document.addEventListener('click', e => {
     return;
   }
   const fn = ACT[el.dataset.act]; if (fn) fn(el, e);
+});
+/* 選「存入」時不需要付款方式，先藏起來 */
+document.addEventListener('change', e => {
+  if (e.target.name === 'sh-type') { const w = document.getElementById('sh-pay'); if (w) w.hidden = e.target.value !== 'out'; }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#sheetWrap').hidden) closeSheet();
