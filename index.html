@@ -131,6 +131,25 @@ button.row:active{opacity:.6}
 .mini-foot{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 
 /* donut */
+/* 問薪無愧：配比長條 + 明細 */
+.pbar{display:flex;gap:3px;height:18px;border-radius:99px;overflow:hidden;margin:6px 0 12px}
+.pbar i{display:block;transition:opacity .25s}
+.pbar i.dim{opacity:.3}
+.lgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.lgb{display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;text-align:left;min-width:0}
+.lgb i{display:block;flex-shrink:0;width:12px;height:12px;border-radius:4px}
+.lgb span{flex:1;min-width:0}
+.lgb.on{background:var(--soft);box-shadow:inset 0 0 0 2px var(--ink)}
+.drow{display:block;width:100%;border:0;border-top:1px dashed var(--line);background:none;text-align:left;padding:10px 0}
+.drow:active{opacity:.6}
+.drow-top{display:flex;align-items:baseline;gap:8px}
+.drow-top .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.drow-top .t small{font-size:12px;color:var(--muted);margin-left:6px}
+.drow-top .pen{align-self:center}
+.dbar{display:block;height:6px;border-radius:99px;background:var(--soft);margin-top:6px;overflow:hidden}
+.dbar i{display:block;height:100%;border-radius:99px}
+.tile.hot.sel{box-shadow:0 0 0 3px var(--ink)}
+button.tile{border:0;text-align:left;width:100%;font:inherit}
 .donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .donut{width:150px;height:150px;flex-shrink:0;margin:0 auto}
 .donut circle{transition:stroke-dasharray .6s}
@@ -440,7 +459,7 @@ const TABS = [
 ];
 let tab = lsGet('mylife-tab') || 'home';
 if (!TABS.some(t => t.id === tab)) tab = 'home';
-let lazySeg = 'task', lastPay = 'cash';
+let lazySeg = 'task', lastPay = 'cash', salSel = 'daily';
 const openMemos = new Set();
 
 function renderAll(){
@@ -497,73 +516,76 @@ const VIEWS = {
     const s = S.salary, c = salaryCalc();
     /* 本月領的是上個月的薪水，所以顯示上個月（1 月時顯示前一年 12 月） */
     const now = taipei(), tp = now.m === 1 ? {y: now.y - 1, m: 12} : {y: now.y, m: now.m - 1};
-    const segs = [['日常支出', c.daily, 'var(--d1)'], ['風險控管（月均）', c.risk, 'var(--d2)'], ['儲蓄理財', c.saving, 'var(--d3)'], ['可用餘額', Math.max(0, c.left), 'var(--d4)']];
-    const base = Math.max(c.net, 1), R = 54, C = 2 * Math.PI * R;
-    let acc = 0;
-    const arcs = segs.map(([, v, col]) => {
-      const len = Math.max(0, Math.min(v / base, 1 - acc / C) * C);
-      const out = len > 0.5 ? `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${col}" stroke-width="20" stroke-linecap="butt" stroke-dasharray="${Math.max(len - 2, .5)} ${C}" stroke-dashoffset="${-acc}" transform="rotate(-90 70 70)"/>` : '';
-      acc += len; return out;
-    }).join('');
-    const groups = [...new Set(s.risk.map(r => r.group || '其他'))];
+    const sel = salSel;
+    const pctOf = v => c.net ? (v / c.net * 100 < 1 && v > 0 ? '<1' : Math.round(v / c.net * 100)) : 0;
+    const defs = [
+      {id:'daily',  name:'日常支出', v:c.daily,  col:'var(--d1)'},
+      {id:'risk',   name:'風險控管', v:c.risk,   col:'var(--d2)'},
+      {id:'saving', name:'儲蓄理財', v:c.saving, col:'var(--d3)'},
+      {id:'left',   name:'餘額',     v:Math.max(0, c.left), col:'var(--d4)'}
+    ];
+    const dRow = (path, it, total, col, extra = '') => {
+      const n = it.amt || 0, neg = path === 'deduct' && n;
+      const w = total > 0 ? Math.min(100, Math.max(0, n / total * 100)) : 0;
+      const txt = (neg ? '-' : '') + (path === 'supplies' || (path === 'deduct' && !n) ? n.toLocaleString('en-US') : money(n)) + (path === 'risk' ? '<small style="font-weight:600">/年</small>' : '');
+      return `<button class="drow" data-act="item-edit" data-path="${path}" data-id="${it.id}"><span class="drow-top"><span class="t">${esc(it.name)}${extra}</span><span class="v num ${neg ? 'neg' : ''}">${txt}</span>${ICON.pen}</span><span class="dbar"><i style="width:${w}%;background:${neg ? 'var(--out)' : col}"></i></span></button>`;
+    };
+    const byAmt = list => [...list].sort((a, b) => (b.amt || 0) - (a.amt || 0));
+    let detail;
+    if (sel === 'salary') {
+      detail = {name:'薪資明細', col:'var(--c-salary)', total:money(c.net), body: `
+        ${s.income.map(it => dRow('income', it, c.gross, 'var(--c-salary)')).join('')}
+        ${addBtn('income', '新增收入項目')}
+        <div class="total"><span>收入合計</span><span class="num">${money(c.gross)}</span></div>
+        <div class="small-cap">扣項</div>
+        ${s.deduct.map(it => dRow('deduct', it, c.gross, 'var(--c-salary)')).join('')}
+        ${addBtn('deduct', '新增扣項')}
+        <div class="total" style="padding-bottom:10px"><span>實領</span><span class="num">${money(c.net)}</span></div>`};
+    } else if (sel === 'daily') {
+      detail = {name:'日常支出', col:'var(--d1)', total:money(c.daily), body: `
+        ${byAmt(s.daily).map(it => dRow('daily', it, c.daily, 'var(--d1)')).join('')}
+        ${addBtn('daily', '新增日常支出')}
+        <div class="sub-box">
+          <div class="group-h" style="padding-top:6px"><h3 style="font-size:14px">生活用品</h3><span class="num" style="color:var(--muted)">${money(c.sup)}</span></div>
+          ${byAmt(s.supplies).map(it => dRow('supplies', it, c.sup, 'var(--d1)')).join('')}
+          ${addBtn('supplies', '新增生活用品')}
+        </div>`};
+    } else if (sel === 'risk') {
+      const groups = [...new Set(s.risk.map(r => r.group || '其他'))];
+      detail = {name:'風險控管', col:'var(--d2)', total:`${money(c.risk)}<small style="font-weight:600;color:var(--muted);font-size:12px"> 月均</small>`, body: `
+        <div style="font-size:12px;color:var(--muted)">以下是年繳金額。年繳合計 ${money(c.riskYear)} ÷ 12，平均每月 ${money(c.risk)}（取整到百）</div>
+        ${groups.map(g => `<div class="small-cap">${esc(g)}</div>${byAmt(s.risk.filter(r => (r.group || '其他') === g)).map(it => dRow('risk', it, c.riskYear, 'var(--d2)')).join('')}`).join('')}
+        ${addBtn('risk', '新增保險或稅費')}`};
+    } else if (sel === 'saving') {
+      detail = {name:'儲蓄理財', col:'var(--d3)', total:money(c.saving), body: `
+        ${byAmt(s.saving).map(it => dRow('saving', it, c.saving, 'var(--d3)')).join('')}
+        ${addBtn('saving', '新增儲蓄項目')}`};
+    } else {
+      detail = {name:'餘額', col:'var(--d4)', total:money(c.left), body: `
+        <div style="font-size:12px;color:var(--muted)">實領 − 總花費 ＝ 餘額</div>
+        <div class="row"><span class="main">實領</span><span class="num">${money(c.net)}</span></div>
+        <div class="row"><span class="main">總花費</span><span class="num">${money(c.spend)}</span></div>
+        <div class="row"><span class="main"><b>餘額</b></span><span class="num ${c.left < 0 ? 'neg' : 'pos'}" style="font-size:18px">${money(c.left)}</span></div>`};
+    }
     return {
       title: '問薪無愧',
       sub: `<span class="chip">${tp.y} 年 ${tp.m} 月</span>`,
       html: `
       <div class="tiles">
-        <div class="tile hot"><div class="lbl">本月實領</div><div class="big num">${money(c.net)}</div><div class="foot">扣項 ${money(c.ded)}</div></div>
+        <button class="tile hot ${sel === 'salary' ? 'sel' : ''}" data-act="sal-sel" data-sel="salary" aria-pressed="${sel === 'salary'}"><div class="lbl">本月實領</div><div class="big num">${money(c.net)}</div><div class="foot">扣項 ${money(c.ded)}</div></button>
         <div class="tile"><div class="lbl">分配後餘額</div><div class="big num ${c.left < 0 ? 'neg' : ''}">${money(c.left)}</div><div class="foot">總花費 ${money(c.spend)}</div></div>
       </div>
       ${c.left < 0 ? `<div class="banner">分配超過實領 ${money(-c.left)}，可以調低某一段的金額。</div>` : ''}
       <section class="sec"><div class="card">
-        <div class="sec-h" style="margin:0 0 4px"><h2>薪資配比</h2><span class="meta">占實領 ${money(c.net)}</span></div>
-        <div class="donut-wrap">
-          <svg class="donut" viewBox="0 0 140 140" role="img" aria-label="薪資配比圓餅圖">
-            <circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--soft)" stroke-width="20"/>${arcs}
-            <text x="70" y="66" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="Noto Sans TC, sans-serif">總花費</text>
-            <text x="70" y="84" text-anchor="middle" font-size="15" font-weight="900" fill="var(--ink)" font-family="Nunito, sans-serif">${money(c.spend)}</text>
-          </svg>
-          <div class="legend">${segs.map(([n, v, col]) => `<div class="lg"><i style="background:${col}"></i><span>${n}</span><span class="num">${money(v)}</span><span class="pct">${c.net ? (v / c.net * 100 < 1 && v > 0 ? '<1' : Math.round(v / c.net * 100)) : 0}%</span></div>`).join('')}</div>
-        </div>
+        <div class="sec-h" style="margin:0 0 4px"><h2>薪資配比</h2><span class="meta">總花費 ${money(c.spend)}</span></div>
+        <div class="pbar" role="img" aria-label="薪資配比長條">${defs.map(d => `<i class="${sel === 'salary' || sel === d.id ? '' : 'dim'}" style="flex:${d.id === 'left' ? '0 0 4px' : d.v + ' 1 0%'};background:${d.col}"></i>`).join('')}</div>
+        <div class="lgs">${defs.map(d => `<button class="lgb ${sel === d.id ? 'on' : ''}" data-act="sal-sel" data-sel="${d.id}" aria-pressed="${sel === d.id}"><i style="background:${d.col}"></i><span>${d.name}</span><b class="num">${d.id === 'left' ? money(c.left) : pctOf(d.v) + '%'}</b></button>`).join('')}</div>
       </div></section>
 
-      <section class="sec"><div class="sec-h"><h2>薪資明細</h2></div><div class="card flush">
-        ${s.income.map(it => itemRow('income', it)).join('')}
-        ${addBtn('income', '新增收入項目')}
-        <div class="total"><span>收入合計</span><span class="num">${money(c.gross)}</span></div>
-        <div class="small-cap">扣項</div>
-        ${s.deduct.map(it => itemRow('deduct', it)).join('')}
-        ${addBtn('deduct', '新增扣項')}
-        <div class="total" style="padding-bottom:10px"><span>實領</span><span class="num">${money(c.net)}</span></div>
-      </div></section>
-
-      <section class="sec"><div class="sec-h"><h2>各段支出明細</h2></div>
-        <div class="card flush" style="margin-bottom:12px">
-          <div class="group-h" style="padding-top:12px"><h3><span style="color:var(--d1)">●</span> 日常支出</h3><span class="num">${money(c.daily)}</span></div>
-          ${s.daily.map(it => itemRow('daily', it)).join('')}
-          ${addBtn('daily', '新增日常支出')}
-          <div class="sub-box">
-            <div class="group-h" style="padding-top:6px"><h3 style="font-size:14px">生活用品</h3><span class="num" style="color:var(--muted)">${money(c.sup)}</span></div>
-            ${s.supplies.map(it => itemRow('supplies', it)).join('')}
-            ${addBtn('supplies', '新增生活用品')}
-          </div>
-        </div>
-        <div class="card flush" style="margin-bottom:12px">
-          <div class="group-h" style="padding-top:12px"><h3><span style="color:var(--d2)">●</span> 風險控管</h3><span class="num">${money(c.risk)}<small style="font-weight:600;color:var(--muted)"> 月均</small></span></div>
-          <div class="s" style="font-size:12px;color:var(--muted)">年繳合計 ${money(c.riskYear)}，平均每月 ${money(c.risk)}（取整到百）</div>
-          ${groups.map(g => `<div class="small-cap">${esc(g)}</div>${s.risk.filter(r => (r.group || '其他') === g).map(it => itemRow('risk', it)).join('')}`).join('')}
-          ${addBtn('risk', '新增保險或稅費')}
-        </div>
-        <div class="card flush" style="margin-bottom:12px">
-          <div class="group-h" style="padding-top:12px"><h3><span style="color:var(--d3)">●</span> 儲蓄理財</h3><span class="num">${money(c.saving)}</span></div>
-          ${s.saving.map(it => itemRow('saving', it)).join('')}
-          ${addBtn('saving', '新增儲蓄項目')}
-        </div>
-        <div class="card">
-          <div class="row"><span class="main">總花費</span><span class="num">${money(c.spend)}</span></div>
-          <div class="row"><span class="main"><b>餘額</b><span class="s">（實領 − 總花費）</span></span><span class="num ${c.left<0?'neg':'pos'}" style="font-size:18px">${money(c.left)}</span></div>
-        </div>
-      </section>`
+      <section class="sec"><div class="card flush">
+        <div class="group-h" style="padding-top:12px"><h3 style="font-size:18px"><span style="color:${detail.col}">●</span> ${detail.name}</h3><span class="num" style="font-size:20px">${detail.total}</span></div>
+        ${detail.body}
+      </div></section>`
     };
   },
 
@@ -850,6 +872,7 @@ const ACT = {
   },
   'tx-del': el => { S.shared.tx = S.shared.tx.filter(x => x.id !== el.dataset.id); commit(); toast('已刪除'); },
 
+  'sal-sel': el => { salSel = el.dataset.sel; render(); },
   'lazy-seg': el => { lazySeg = el.dataset.seg; render(); },
   'task-add': () => { const text = val('task-text'); if (!need(text, '先寫下要做的事')) return; S.tasks.unshift({id:uid(), text, done:false}); commit(); setTimeout(() => $('#task-text')?.focus(), 0); },
   'task-toggle': (el, e) => { const t = S.tasks.find(x => x.id === el.dataset.id); t.done = !t.done; if (t.done) { const r = el.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + r.height / 2); } setTimeout(commit, t.done ? 180 : 0); },
